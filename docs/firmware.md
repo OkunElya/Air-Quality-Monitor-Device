@@ -72,6 +72,15 @@ little-endian hundredths, signed for temperature and unsigned for humidity.
 Invalid readings use their standard unknown values (`0x8000` and `0xFFFF`).
 All exposed sensor characteristics support subscriptions through a `2902`
 descriptor and notify subscribed clients at the ten-second update interval.
+The environmental service also exposes read/notify sensor status at
+`b0d539a2-d598-4b47-bf4b-1076940e6180`: one byte, with bits 0/1/2 indicating a
+fresh BMP/SCD/PMS sample. No samples are valid at boot. A failed read clears its
+bit immediately; samples also expire after 6/45/30 seconds, respectively.
+The OLED shows `--` or `unavailable` for invalid data. BLE temperature, humidity,
+CO2, and pressure use unknown sentinels when invalid. Legacy BMP temperature and
+particle characteristics retain their last published values without further
+notifications until recovery; clients must consult sensor status when reading
+them. Status changes reach BLE clients at the next ten-second update.
 Discover the separate control service after
 connecting to **Air Quality Monitor**:
 

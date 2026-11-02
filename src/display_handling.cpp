@@ -170,25 +170,26 @@ void scdBmpScreen()
 {
   display.setFont(); // reset to default font
   display.setCursor(0, 0);
-  display.print("BMP:\nPress:");
-  display.print(bmpPressure);
-  display.print("\n");
-
-  display.print("Temp:");
-  display.print(bmpTemp);
-  display.print("\n");
-
-  display.print("SCD:\nTemp:");
-  display.println(scd30.temperature);
-
-  display.print("Humid: ");
-  display.print(scd30.relative_humidity);
-  display.println(" %");
-
-  display.print("CO2: ");
-  display.print(scd30.CO2, 3);
-  display.println(" ppm");
-  display.println("");
+  if (bmpDataValid())
+  {
+    display.print("BMP:\nPress:");
+    display.println(bmpPressure);
+    display.print("Temp:");
+    display.println(bmpTemp);
+  }
+  else display.println("BMP: unavailable\n");
+  if (scdDataValid())
+  {
+    display.print("SCD:\nTemp:");
+    display.println(scd30.temperature);
+    display.print("Humid: ");
+    display.print(scd30.relative_humidity);
+    display.println(" %");
+    display.print("CO2: ");
+    display.print(scd30.CO2, 3);
+    display.println(" ppm");
+  }
+  else display.println("SCD: unavailable");
 
   display.display();
   display.clearDisplay();
@@ -198,6 +199,13 @@ void PMScreen()
 {
   display.setFont(); // reset to default font
   display.setCursor(0, 0);
+  if (!pmsDataValid())
+  {
+    display.println("PMS: unavailable");
+    display.display();
+    display.clearDisplay();
+    return;
+  }
   display.print(" Particles:[ug/m3]");
   display.print("\n");
   display.print("PM 1.0: ");
@@ -297,7 +305,8 @@ void mainScreen()
 
   display.setFont(&FreeSans12pt7b);
   display.setCursor(19, 18);
-  display.print(int(scd30.CO2));
+  if (scdDataValid()) display.print(int(scd30.CO2));
+  else display.print("--");
   //
   display.setFont();
   display.setCursor(0, 4 + 20);
@@ -305,20 +314,27 @@ void mainScreen()
 
   display.setFont(&FreeSans12pt7b);
   display.setCursor(31, 18 + 20);
-  display.print(int(pms.pm25));
+  if (pmsDataValid()) display.print(int(pms.pm25));
+  else display.print("--");
 
   //
   display.setFont();
   display.setCursor(86, 48);
-  display.print((float)((scd30.temperature + bmpTemp - 1.5) / 2.), 1); // hmmm looks like sensor heats up by 1.5 c (temp offset found in the esphome) to lazy to figure out nicer formula
+  if (scdDataValid() && bmpDataValid())
+    display.print((scd30.temperature + bmpTemp - 1.5f) / 2, 1);
+  else if (scdDataValid()) display.print(scd30.temperature, 1);
+  else if (bmpDataValid()) display.print(bmpTemp - 1.5f, 1);
+  else display.print("--");
   display.print("C");
 
   display.setCursor(86, 56);
-  display.print(scd30.relative_humidity);
+  if (scdDataValid()) display.print(scd30.relative_humidity);
+  else display.print("--");
   display.print("%");
 
   display.setCursor(0, 48);
-  display.print(bmpPressure / 133.322387415);
+  if (bmpDataValid()) display.print(bmpPressure / 133.322387415);
+  else display.print("--");
   display.setCursor(0, 56);
 
   display.print("mmHg");

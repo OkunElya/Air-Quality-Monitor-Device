@@ -1,6 +1,8 @@
 #include "sensors.h"
 #include "config.h"
 #include "display_handling.hpp"
+#include "sensor_health.h"
+#include <cmath>
 
 Adafruit_SCD30 scd30;
 // I2C device at address 0x77 bmp180 +
@@ -15,6 +17,7 @@ namespace {
 unsigned long lastBmp = 0;
 unsigned long lastPms = 0;
 unsigned long lastScd = 0;
+SensorHealth bmpHealth, scdHealth, pmsHealth;
 void updatePMS();
 
 template <typename Operation>
@@ -40,6 +43,7 @@ void requireSensor(Operation operation, const char *error)
 
 void setupSensors()
 {
+  bmpHealth = scdHealth = pmsHealth = SensorHealth();
   pinMode(PMS_RES, OUTPUT);
   pinMode(PMS_SET, OUTPUT);
   digitalWrite(PMS_RES, HIGH);
@@ -99,6 +103,8 @@ namespace {
 void updatePMS()
 {
   pms.read();
+  if (pms.status == pms.OK) pmsHealth.success(millis());
+  else pmsHealth.failure();
   switch (pms.status)
   {
   case pms.OK:
@@ -144,8 +150,16 @@ void updateSensors()
   if (ms - lastBmp > 2000)
   {
     lastBmp = ms;
-    bmpTemp = bmp.readTemperature();
-    bmpPressure = bmp.readPressure();
+    const float temperature = bmp.readTemperature();
+    const int32_t pressure = bmp.readPressure();
+    if (std::isfinite(temperature) && temperature >= -273.15f && temperature <= 327.67f &&
+        pressure > 0 && static_cast<uint32_t>(pressure) <= UINT32_MAX / 10u)
+    {
+      bmpTemp = temperature;
+      bmpPressure = pressure;
+      bmpHealth.success(millis());
+    }
+    else bmpHealth.failure();
   }
   if (ms - lastPms > 10000)
   {
@@ -157,10 +171,24 @@ void updateSensors()
     lastScd = ms;
     if (scd30.dataReady())
     {
-      if (!scd30.read())
+      if (!scd30.read() || !std::isfinite(scd30.CO2) ||
+          !std::isfinite(scd30.temperature) || !std::isfinite(scd30.relative_humidity) ||
+          scd30.CO2 < 0 || scd30.CO2 > 65534 ||
+          scd30.temperature < -273.15f || scd30.temperature > 327.67f ||
+          scd30.relative_humidity < 0 || scd30.relative_humidity > 100)
       {
+        scdHealth.failure();
         Serial.println("Error reading sensor data");
       }
+      else scdHealth.success(millis());
     }
   }
+}
+
+bool bmpDataValid() { return bmpHealth.fresh(millis(), 6000); }
+bool scdDataValid() { return scdHealth.fresh(millis(), SCD_MEASUREMENT_INTERVAL * 3000u); }
+bool pmsDataValid() { return pmsHealth.fresh(millis(), 30000); }
+uint8_t sensorDataStatus()
+{
+  return (bmpDataValid() ? 1 : 0) | (scdDataValid() ? 2 : 0) | (pmsDataValid() ? 4 : 0);
 }

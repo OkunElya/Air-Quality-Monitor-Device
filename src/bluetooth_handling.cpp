@@ -14,6 +14,7 @@
 #include <freertos/queue.h>
 #include <atomic>
 #include <cstring>
+#include <limits>
 
 namespace {
 unsigned long lastBleUpdate = 0;
@@ -88,21 +89,30 @@ BLECharacteristic pmsN2_5Charr("553ff836-97d2-4b6c-93ff-4abf7b00112f", BLECharac
 BLECharacteristic pmsN5_0Charr("bc97c96c-072f-4b09-aa01-0deae4eb9a26", BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
 BLECharacteristic pmsN10_0Charr("058d6250-21a7-469d-ab7f-f3fe260388a2", BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
 
-BLECharacteristic *sensorCharacteristics[] = {
-  &bmpPresureCharr,
-  &bmpTemperatureCelsiusCharr,
-  &scdCo2ConcentrationCharr,
-  &scdTemperatureCharr,
-  &scdHumidityCharr,
-  &pmsPM1_0Charr,
-  &pmsPM2_5Charr,
-  &pmsPM10_0Charr,
-  &pmsN0_3Charr,
-  &pmsN0_5Charr,
-  &pmsN1_0Charr,
-  &pmsN2_5Charr,
-  &pmsN5_0Charr,
-  &pmsN10_0Charr
+BLECharacteristic sensorStatusChar(BLE_SENSOR_STATUS_CHAR_UUID,
+  BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+
+struct SensorCharacteristic
+{
+  BLECharacteristic *value;
+  uint8_t requiredStatus; // Retained values notify only while their sensor is valid.
+};
+SensorCharacteristic sensorCharacteristics[] = {
+  {&sensorStatusChar, 0},
+  {&bmpPresureCharr, 0},
+  {&bmpTemperatureCelsiusCharr, 1},
+  {&scdCo2ConcentrationCharr, 0},
+  {&scdTemperatureCharr, 0},
+  {&scdHumidityCharr, 0},
+  {&pmsPM1_0Charr, 4},
+  {&pmsPM2_5Charr, 4},
+  {&pmsPM10_0Charr, 4},
+  {&pmsN0_3Charr, 4},
+  {&pmsN0_5Charr, 4},
+  {&pmsN1_0Charr, 4},
+  {&pmsN2_5Charr, 4},
+  {&pmsN5_0Charr, 4},
+  {&pmsN10_0Charr, 4}
 };
 
 BLEServer *pServer;
@@ -145,10 +155,10 @@ void initBLE()
   // bmp
   BLEUUID ServiceUuid = BLEUUID(SERVICE_UUID);
   pService = pServer->createService(ServiceUuid, 50, 0);
-  for (auto *characteristic : sensorCharacteristics)
+  for (const auto &sensor : sensorCharacteristics)
   {
-    characteristic->addDescriptor(new BLE2902());
-    pService->addCharacteristic(characteristic);
+    sensor.value->addDescriptor(new BLE2902());
+    pService->addCharacteristic(sensor.value);
   }
 
   pService->start();
@@ -174,6 +184,8 @@ void initBLE()
   pAdvertising->setMaxPreferred(0x12);
   pAdvertising->setAppearance(0x0542);
 
+  uint8_t initialSensorStatus = 0;
+  sensorStatusChar.setValue(&initialSensorStatus, 1);
   BLEDevice::startAdvertising();
 }
 
@@ -221,48 +233,47 @@ void updateBLEValues()
   if ((millis() - lastBleUpdate) > 10000)
   {
     lastBleUpdate = millis();
-    // bmp
-    int bmpTempCelsBuf = bmpTemp * 10;
-    bmpTemperatureCelsiusCharr.setValue(bmpTempCelsBuf);
-    bmpTempCelsBuf *= 10;
-    bmpTemperatureCharr.setValue(bmpTempCelsBuf);
+    const bool bmpValid = bmpDataValid(), scdValid = scdDataValid(), pmsValid = pmsDataValid();
+    uint8_t status = sensorDataStatus();
+    sensorStatusChar.setValue(&status, 1);
+    if (bmpValid)
+    {
+      int temperature = std::lround(bmpTemp * 10);
+      bmpTemperatureCelsiusCharr.setValue(temperature);
+    }
+    uint32_t pressure = bmpValid ? static_cast<uint32_t>(bmpPressure) * 10u : UINT32_MAX;
+    bmpPresureCharr.setValue(pressure);
 
-    int bmpPressurePasBuf = bmpPressure * 10;
-    bmpPresureCharr.setValue(bmpPressurePasBuf);
-
-    // scd
-    int scdTempCelsBuf = scd30.temperature * 10;
-    scdTemperatureCelsiusCharr.setValue(scdTempCelsBuf);
-    auto temperature = encodeTemperature(scd30.temperature);
+    const float unknown = std::numeric_limits<float>::quiet_NaN();
+    auto temperature = encodeTemperature(scdValid ? scd30.temperature : unknown);
     scdTemperatureCharr.setValue(temperature.data(), temperature.size());
-
-    auto humidity = encodeHumidity(scd30.relative_humidity);
+    auto humidity = encodeHumidity(scdValid ? scd30.relative_humidity : unknown);
     scdHumidityCharr.setValue(humidity.data(), humidity.size());
+    uint16_t co2 = scdValid ? static_cast<uint16_t>(scd30.CO2) : UINT16_MAX;
+    scdCo2ConcentrationCharr.setValue(co2);
 
-    uint16_t scdCo2ConcentrationBuf = scd30.CO2;
-    scdCo2ConcentrationCharr.setValue(scdCo2ConcentrationBuf);
-
-    // pms
-    float pmsPM1_0 = pms.pm01;
-    pmsPM1_0Charr.setValue(pmsPM1_0);
-
-    float pmsPM2_5 = pms.pm25;
-    pmsPM2_5Charr.setValue(pmsPM2_5);
-
-    float pmsPM10_0 = pms.pm10;
-    pmsPM10_0Charr.setValue(pmsPM10_0);
-
-    pmsN0_3Charr.setValue(pms.n0p3);
-    pmsN0_5Charr.setValue(pms.n0p5);
-    pmsN1_0Charr.setValue(pms.n1p0);
-    pmsN2_5Charr.setValue(pms.n2p5);
-    pmsN5_0Charr.setValue(pms.n5p0);
-    pmsN10_0Charr.setValue(pms.n10p0);
+    // PMSerial may decode a partial buffer even on a read error. Publish only
+    // successful samples; the status characteristic marks retained values stale.
+    if (pmsValid)
+    {
+      float pm1 = pms.pm01, pm25 = pms.pm25, pm10 = pms.pm10;
+      pmsPM1_0Charr.setValue(pm1);
+      pmsPM2_5Charr.setValue(pm25);
+      pmsPM10_0Charr.setValue(pm10);
+      pmsN0_3Charr.setValue(pms.n0p3);
+      pmsN0_5Charr.setValue(pms.n0p5);
+      pmsN1_0Charr.setValue(pms.n1p0);
+      pmsN2_5Charr.setValue(pms.n2p5);
+      pmsN5_0Charr.setValue(pms.n5p0);
+      pmsN10_0Charr.setValue(pms.n10p0);
+    }
 
     if (deviceConnected.load())
     {
-      for (auto *characteristic : sensorCharacteristics)
+      for (const auto &sensor : sensorCharacteristics)
       {
+        if ((status & sensor.requiredStatus) != sensor.requiredStatus) continue;
+        auto *characteristic = sensor.value;
         auto *subscription = static_cast<BLE2902 *>(
           characteristic->getDescriptorByUUID(static_cast<uint16_t>(0x2902)));
         if (subscription && subscription->getNotifications()) characteristic->notify();

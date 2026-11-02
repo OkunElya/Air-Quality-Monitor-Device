@@ -12,3 +12,8 @@ extern int32_t bmpPressure;
 
 void setupSensors();
 void updateSensors();
+bool bmpDataValid();
+bool scdDataValid();
+bool pmsDataValid();
+// Bits 0/1/2: BMP/SCD/PMS have a fresh, successful sample.
+uint8_t sensorDataStatus();
