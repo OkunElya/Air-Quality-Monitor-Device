@@ -406,6 +406,7 @@ void loop()
   updateSensors();
   updateBLEValues();
   updateDisp();
+  
 }
 
 void updatePMS()
@@ -448,6 +449,7 @@ void updatePMS()
     break;
   }
 }
+
 void updateSensors()
 {
   unsigned long int ms = millis();
@@ -474,6 +476,7 @@ void updateSensors()
     }
   }
 }
+
 void updateBLEValues()
 {
   if ((millis() - lu.ble) > 10000)
@@ -686,6 +689,9 @@ void CalibScreen()
     display.print(scd30.selfCalibrationEnabled() ? "enabled" : "disabled");
     display.setCursor(0, 16);
     display.print("Force calib wisard");
+    display.setCursor(0, 24);
+    display.print("Hold square to exit.");
+    
     display.setCursor(0, 56);
     display.print("Last force ref:");
     display.print(scd30.getForcedCalibrationReference());
