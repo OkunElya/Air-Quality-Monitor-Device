@@ -7,6 +7,10 @@ are in `src/config.h`.
 Set it to a known altitude in meters (0–65535) to update compensation at boot.
 The compiler rejects other values. BMP pressure is no longer used to guess
 altitude, because weather can change that estimate without moving the device.
+Sensor initialization operations retry up to three times. A persistent failure
+stays visible on the OLED for 30 seconds while the task yields, then the device
+reboots to retry initialization. It recovers automatically once wiring or power
+is restored.
 
 ## Modules
 

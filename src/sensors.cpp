@@ -16,6 +16,26 @@ unsigned long lastBmp = 0;
 unsigned long lastPms = 0;
 unsigned long lastScd = 0;
 void updatePMS();
+
+template <typename Operation>
+void requireSensor(Operation operation, const char *error)
+{
+  for (unsigned attempt = 0; attempt < 3; ++attempt)
+  {
+    if (operation()) return;
+    Serial.println(error);
+    if (attempt < 2) delay(250);
+  }
+  // Keep the failure visible and yield before rebooting to retry initialization.
+  // The loop also remains safe if the platform restart function ever returns.
+  for (;;)
+  {
+    simpleTextDisp(error);
+    Serial.println("Sensor init failed; rebooting in 30 seconds");
+    delay(30000);
+    ESP.restart();
+  }
+}
 }
 
 void setupSensors()
@@ -26,43 +46,25 @@ void setupSensors()
   digitalWrite(PMS_SET, HIGH);
   simpleTextDisp("BME init..");
 
-  if (!bmp.begin(BMP085_ULTRAHIGHRES)) // latency is not an issue
-  {
-    Serial.println("Could not find a valid BMP sensor, check wiring!");
-    for (;;)
-      ;
-  }
+  requireSensor([] { return bmp.begin(BMP085_ULTRAHIGHRES); },
+                "BMP init failed!");
 
   simpleTextDisp("SCD init..");
-  if (!scd30.begin(0x61))
-  {
-    Serial.println("Failed to find SCD30 chip");
-    for (;;)
-      ;
-  }
+  requireSensor([] { return scd30.begin(0x61); }, "SCD init failed!");
 
   if (scd30.getTemperatureOffset() != (uint16_t)(SCD_TEMP_OFFSET * 100))
   {
-    if (!scd30.setTemperatureOffset((uint16_t)(SCD_TEMP_OFFSET * 100)))
-    {
-      Serial.println("Failed to set scd parameters");
-      simpleTextDisp("scd temp offset \nset fail!");
-      for (;;)
-        ;
-    }
+    requireSensor([] {
+      return scd30.setTemperatureOffset(static_cast<uint16_t>(SCD_TEMP_OFFSET * 100));
+    }, "SCD temp offset fail!");
     Serial.print("Updated offset to: ");
     Serial.println(SCD_TEMP_OFFSET);
   }
 
   if (scd30.getMeasurementInterval() != SCD_MEASUREMENT_INTERVAL)
   {
-    if (!scd30.setMeasurementInterval(SCD_MEASUREMENT_INTERVAL))
-    {
-      Serial.println("Failed to set measurement interval");
-      simpleTextDisp("scd interval \nset fail!");
-      for (;;)
-        ;
-    }
+    requireSensor([] { return scd30.setMeasurementInterval(SCD_MEASUREMENT_INTERVAL); },
+                  "SCD interval fail!");
     Serial.print("Updated measurement interval to: ");
     Serial.println(SCD_MEASUREMENT_INTERVAL);
   }
@@ -72,17 +74,10 @@ void setupSensors()
   if (SCD_ALTITUDE_METERS >= 0 &&
       scd30.getAltitudeOffset() != static_cast<uint16_t>(SCD_ALTITUDE_METERS))
   {
-    if (!scd30.setAltitudeOffset(static_cast<uint16_t>(SCD_ALTITUDE_METERS)))
-    {
-      Serial.println("Failed to adjust SCD altitude.");
-      simpleTextDisp("SCD altitude adj. fail!");
-      for (;;)
-        ;
-    }
-    else
-    {
-      Serial.println("SCD altitude adjustment successful.");
-    }
+    requireSensor([] {
+      return scd30.setAltitudeOffset(static_cast<uint16_t>(SCD_ALTITUDE_METERS));
+    }, "SCD altitude fail!");
+    Serial.println("SCD altitude adjustment successful.");
   }
 
   simpleTextDisp("SCD warming up...");
@@ -95,14 +90,6 @@ void setupSensors()
   simpleTextDisp("SCD warmup complete.");
   simpleTextDisp("PMS init..");
   pms.init();
-  // delay(1000);
-  // pms.read();//fails,don't want to make setup slower
-  // if (!pms.OK)
-  // {
-  //   Serial.println("Failed to initialize PMSX003");
-  //   for (;;)
-  //     ;
-  // }
 
   simpleTextDisp("periph.init done.");
 
