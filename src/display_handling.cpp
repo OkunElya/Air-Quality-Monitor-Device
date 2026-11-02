@@ -52,11 +52,11 @@ void showProgress(const char *text, int elapsed, int total)
   display.setCursor(0, 0);
   display.print(text);
   display.setCursor(0, 16);
-  display.print("Progress: ");
+  display.print("Progress:");
   display.print(elapsed);
   display.print(" / ");
   display.print(total);
-  display.print(" sec");
+  display.print("sec");
   display.display();
 }
 
