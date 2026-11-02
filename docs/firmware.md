@@ -1,6 +1,8 @@
 # Firmware
 
 Build with `pio run -e esp32dev`; upload with `pio run -e esp32dev -t upload`.
+The Espressif platform and direct external libraries are pinned to tested
+versions in `platformio.ini`. FastLED is not required by this firmware.
 The serial monitor runs at 115200 baud. Pin assignments and timing constants
 are in `src/config.h`.
 `SCD_ALTITUDE_METERS` defaults to `-1`, preserving the SCD30's stored altitude.
