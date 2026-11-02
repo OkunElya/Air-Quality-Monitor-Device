@@ -60,6 +60,8 @@ The existing environmental sensing service (`181A`) and sensor characteristic
 UUIDs are retained. Temperature (`2A6E`) and humidity (`2A6F`) use two-byte
 little-endian hundredths, signed for temperature and unsigned for humidity.
 Invalid readings use their standard unknown values (`0x8000` and `0xFFFF`).
+All exposed sensor characteristics support subscriptions through a `2902`
+descriptor and notify subscribed clients at the ten-second update interval.
 Discover the separate control service after
 connecting to **Air Quality Monitor**:
 

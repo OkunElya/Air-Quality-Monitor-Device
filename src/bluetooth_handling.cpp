@@ -88,6 +88,23 @@ BLECharacteristic pmsN2_5Charr("553ff836-97d2-4b6c-93ff-4abf7b00112f", BLECharac
 BLECharacteristic pmsN5_0Charr("bc97c96c-072f-4b09-aa01-0deae4eb9a26", BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
 BLECharacteristic pmsN10_0Charr("058d6250-21a7-469d-ab7f-f3fe260388a2", BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
 
+BLECharacteristic *sensorCharacteristics[] = {
+  &bmpPresureCharr,
+  &bmpTemperatureCelsiusCharr,
+  &scdCo2ConcentrationCharr,
+  &scdTemperatureCharr,
+  &scdHumidityCharr,
+  &pmsPM1_0Charr,
+  &pmsPM2_5Charr,
+  &pmsPM10_0Charr,
+  &pmsN0_3Charr,
+  &pmsN0_5Charr,
+  &pmsN1_0Charr,
+  &pmsN2_5Charr,
+  &pmsN5_0Charr,
+  &pmsN10_0Charr
+};
+
 BLEServer *pServer;
 BLEService *pService;
 BLEAdvertising *pAdvertising;
@@ -128,29 +145,11 @@ void initBLE()
   // bmp
   BLEUUID ServiceUuid = BLEUUID(SERVICE_UUID);
   pService = pServer->createService(ServiceUuid, 50, 0);
-  pService->addCharacteristic(&bmpPresureCharr);
-  // pService->addCharacteristic(&bmpTemperatureCelsiusCharr);
-  // pService->addCharacteristic(&bmpTemperatureCharr);
-
-  // scd
-  pService->addCharacteristic(&scdCo2ConcentrationCharr);
-  // pService->addCharacteristic(&scdTemperatureCelsiusCharr);
-  pService->addCharacteristic(&scdTemperatureCharr);
-  pService->addCharacteristic(&bmpTemperatureCelsiusCharr); //!
-
-  pService->addCharacteristic(&scdHumidityCharr);
-
-  // pms
-  pService->addCharacteristic(&pmsPM1_0Charr);
-  pService->addCharacteristic(&pmsPM2_5Charr);
-  pService->addCharacteristic(&pmsPM10_0Charr);
-
-  pService->addCharacteristic(&pmsN0_3Charr);
-  pService->addCharacteristic(&pmsN0_5Charr);
-  pService->addCharacteristic(&pmsN1_0Charr);
-  pService->addCharacteristic(&pmsN2_5Charr);
-  pService->addCharacteristic(&pmsN5_0Charr);
-  pService->addCharacteristic(&pmsN10_0Charr);
+  for (auto *characteristic : sensorCharacteristics)
+  {
+    characteristic->addDescriptor(new BLE2902());
+    pService->addCharacteristic(characteristic);
+  }
 
   pService->start();
 
@@ -259,5 +258,15 @@ void updateBLEValues()
     pmsN2_5Charr.setValue(pms.n2p5);
     pmsN5_0Charr.setValue(pms.n5p0);
     pmsN10_0Charr.setValue(pms.n10p0);
+
+    if (deviceConnected.load())
+    {
+      for (auto *characteristic : sensorCharacteristics)
+      {
+        auto *subscription = static_cast<BLE2902 *>(
+          characteristic->getDescriptorByUUID(static_cast<uint16_t>(0x2902)));
+        if (subscription && subscription->getNotifications()) characteristic->notify();
+      }
+    }
   }
 }
