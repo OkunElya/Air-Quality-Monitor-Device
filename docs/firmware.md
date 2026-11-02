@@ -39,6 +39,8 @@ the payload from the start of the packet and updates the salt characteristic.
   longer than three seconds exits. The force-calibration wizard retains its
   digit entry and a 120-second stabilization countdown. It advances one step per
   main-loop tick, so sensor polling and BLE updates continue in every phase.
+  Hold Center while entering the final digit to submit. References outside
+  400–2000 ppm are rejected before the countdown.
 
 All three buttons wake the display. Without always-on mode, it turns off after
 15 seconds of inactivity. Display settings reset on reboot.

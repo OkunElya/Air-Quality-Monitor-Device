@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "sensor_validation.h"
 
 enum class ControlCommand : uint8_t
 {
@@ -41,7 +42,7 @@ inline bool parseControlCommand(const uint8_t *payload, size_t length, PendingCo
   case ControlCommand::ForceCalibration:
     if (length != 3) return false;
     out.value |= static_cast<uint16_t>(payload[2]) << 8;
-    return out.value >= 400 && out.value <= 2000;
+    return validCalibrationReference(out.value);
   default:
     return false;
   }

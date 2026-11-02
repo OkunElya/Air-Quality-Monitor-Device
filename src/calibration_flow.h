@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "sensor_validation.h"
 
 // One bounded step per display update; all times use rollover-safe subtraction.
 class CalibrationFlow
@@ -47,7 +48,8 @@ public:
         if (center)
         {
           const unsigned value = prefix * 10 + digit;
-          if (value > 2000 || digits >= 4)
+          if (value > 2000 || digits >= 4 ||
+              (center > 3000 && !validCalibrationReference(value)))
             showMessage("Bad number for ref!", now);
           else if (center > 3000)
           {

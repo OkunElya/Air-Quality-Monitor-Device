@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdint>
+#include <initializer_list>
 
 int main()
 {
@@ -40,5 +41,22 @@ int main()
   assert(flow.phase == Phase::Message);
   flow.step(1100, 0, 0, 0);
   assert(flow.phase == Phase::Menu);
+  for (unsigned reference : {0u, 399u, 400u, 2000u, 2001u})
+  {
+    flow.begin();
+    flow.step(0, 50, 0, 0);
+    flow.step(0, 0, 50, 0);
+    char input[8];
+    std::snprintf(input, sizeof(input), "%u", reference);
+    for (const char *digit = input; *digit; ++digit)
+    {
+      for (int i = 0; i < *digit - '0'; ++i) flow.step(0, 50, 0, 0);
+      flow.step(0, 0, digit[1] ? 50 : 3100, 0);
+    }
+    const bool valid = reference >= 400 && reference <= 2000;
+    assert(flow.phase == (valid ? Phase::Countdown : Phase::Message));
+    if (valid) assert(flow.reference == reference);
+    else assert(flow.step(120000, 0, 0, 0) != Action::ApplyReference);
+  }
   std::puts("Calibration flow tests passed");
 }
