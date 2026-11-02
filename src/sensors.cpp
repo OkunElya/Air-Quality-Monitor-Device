@@ -67,19 +67,12 @@ void setupSensors()
     Serial.println(SCD_MEASUREMENT_INTERVAL);
   }
 
-  float bmpAltitude = bmp.readAltitude();
-  Serial.print("Current BMP altitude: ");
-  Serial.println(bmpAltitude);
-
-  float scdAltitude = scd30.getAltitudeOffset();
-  Serial.print("Current SCD altitude: ");
-  Serial.println(scdAltitude);
-
-  // Compare altitudes and adjust if the difference is significant
-  if (abs(bmpAltitude - scdAltitude) > 50)
+  // Pressure alone cannot distinguish elevation from weather. Keep the stored
+  // compensation unless a known, compile-time-validated altitude is configured.
+  if (SCD_ALTITUDE_METERS >= 0 &&
+      scd30.getAltitudeOffset() != static_cast<uint16_t>(SCD_ALTITUDE_METERS))
   {
-    Serial.println("Significant altitude deviation detected. Adjusting SCD altitude...");
-    if (!scd30.setAltitudeOffset((uint16_t)bmpAltitude))
+    if (!scd30.setAltitudeOffset(static_cast<uint16_t>(SCD_ALTITUDE_METERS)))
     {
       Serial.println("Failed to adjust SCD altitude.");
       simpleTextDisp("SCD altitude adj. fail!");

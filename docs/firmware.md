@@ -3,6 +3,10 @@
 Build with `pio run -e esp32dev`; upload with `pio run -e esp32dev -t upload`.
 The serial monitor runs at 115200 baud. Pin assignments and timing constants
 are in `src/config.h`.
+`SCD_ALTITUDE_METERS` defaults to `-1`, preserving the SCD30's stored altitude.
+Set it to a known altitude in meters (0–65535) to update compensation at boot.
+The compiler rejects other values. BMP pressure is no longer used to guess
+altitude, because weather can change that estimate without moving the device.
 
 ## Modules
 

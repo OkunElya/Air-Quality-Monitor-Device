@@ -23,6 +23,10 @@
 #define TIME_BEFORE_DIMMING 15000
 #define SCD_TEMP_OFFSET 2.0f
 #define SCD_MEASUREMENT_INTERVAL 15 // seconds
+// -1 preserves the sensor's stored altitude; otherwise use known meters above sea level.
+#define SCD_ALTITUDE_METERS -1
+static_assert(SCD_ALTITUDE_METERS >= -1 && SCD_ALTITUDE_METERS <= 65535,
+              "SCD altitude must be -1 (preserve) or fit an unsigned 16-bit meter value");
 #define BLE_ATT_MTU 64 // At least 38 for the largest authenticated command.
 static_assert(BLE_ATT_MTU >= 38, "BLE MTU must fit authenticated controls");
 
