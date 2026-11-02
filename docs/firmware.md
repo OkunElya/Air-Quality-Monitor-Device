@@ -66,6 +66,7 @@ connecting to **Air Quality Monitor**:
 | Command/result | `b0d539a1-d598-4b47-bf4b-1076940e6180` | Read, write, notify |
 
 Negotiate an ATT MTU of at least 38 so a command fits in a single write.
+The server configures a local MTU of 64; controls stay disabled if this fails.
 Subscribe to command results before sending a command. Salt notifications also
 require an MTU large enough for 32 bytes; long reads can retrieve the salt.
 

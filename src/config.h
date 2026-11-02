@@ -23,6 +23,8 @@
 #define TIME_BEFORE_DIMMING 15000
 #define SCD_TEMP_OFFSET 2.0f
 #define SCD_MEASUREMENT_INTERVAL 15 // seconds
+#define BLE_ATT_MTU 64 // At least 38 for the largest authenticated command.
+static_assert(BLE_ATT_MTU >= 38, "BLE MTU must fit authenticated controls");
 
 #define SERVICE_UUID "181A"
 #define BLE_CONTROL_SERVICE_UUID "b0d539a0-d598-4b47-bf4b-1076940e6180"

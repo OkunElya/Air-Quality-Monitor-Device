@@ -115,8 +115,10 @@ MyServerCallbacks bleCallbacks;
 void initBLE()
 {
   BLEDevice::init("Air Quality Monitor");
+  const bool mtuReady = BLEDevice::setMTU(BLE_ATT_MTU) == ESP_OK;
+  if (!mtuReady) Serial.println("BLE MTU configuration failed; controls disabled");
   commandQueue = xQueueCreate(4, sizeof(PendingCommand));
-  const bool authenticatedControls = commandQueue &&
+  const bool authenticatedControls = mtuReady && commandQueue &&
     validator.begin(reinterpret_cast<const uint8_t *>(BLE_SECRET_KEY), strlen(BLE_SECRET_KEY));
   if (!authenticatedControls)
     Serial.println("BLE controls disabled: configure BLE_SECRET_KEY or check initialization");
