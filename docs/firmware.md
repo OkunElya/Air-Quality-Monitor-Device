@@ -26,6 +26,9 @@ is restored.
 | `bluetooth_handling.hpp` / `bluetooth_handling.cpp` | Environmental sensing service and authenticated control service |
 | `hmac.hpp` / `hmac.cpp` | Reusable HMAC-SHA256 context, salt generation, and verification |
 | `control_protocol.h` | Command decoding and argument validation |
+| `calibration_flow.h` | Nonblocking local calibration state machine |
+| `ble_encoding.h` | Standard temperature and humidity byte encoding |
+| `sensor_health.h` / `sensor_validation.h` | Sample freshness and shared calibration limits |
 
 Button debounce and HMAC signing are adapted from
 [Hardly-Working](https://github.com/OkunElya/Hardly-Working/tree/0910145381b08fea481a1fbfb828af579e7299dd/code/src).
@@ -162,7 +165,13 @@ Native tests need a C++11 compiler, Python 3, a native Mbed TLS 2.x
 Arduino PlatformIO framework. `MBEDTLS_INCLUDE_DIR` can point to a separate
 Mbed TLS 2.x include directory; `CXX` selects the compiler.
 
-The tests compile the production button and HMAC sources. Button GPIO,
+The tests compile the production button, HMAC, and sensor sources, and exercise
+the production calibration state machine and BLE encoding helpers. Sensor tests
+inject initialization and read failures and check retry backoff, freshness,
+expiry, and recovery. Calibration tests cover timing across rollover, single
+application, cancellation, and valid/invalid reference boundaries. Encoding
+tests cover rounding, negative temperatures, range limits, and unknown values.
+Button GPIO,
 interrupts, timers, and queues are simulated. HMAC tests use the real host
 Mbed TLS library with independently generated packet fixtures and a simulated
 RNG, plus an injected crypto failure. They cover bounce, startup-held buttons,
