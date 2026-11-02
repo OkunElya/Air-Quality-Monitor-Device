@@ -3,6 +3,7 @@
 #include "sensors.h"
 #include "button.hpp"
 #include "bluetooth_handling.hpp"
+#include "calibration_flow.h"
 
 #include <Adafruit_SSD1306.h>
 #include <Fonts/FreeSans12pt7b.h>
@@ -10,12 +11,13 @@
 namespace {
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT);
 bool keepDisplayOn = false;
-bool calibrationActive = false;
+CalibrationFlow calibration;
+bool calibrationSucceeded = false;
 int currentMenu = 0;
 unsigned long dispLastUsed = 1;
 void mainScreen();
 void scdBmpScreen();
-void CalibScreen();
+void updateCalibration();
 void PMScreen();
 }
 
@@ -73,18 +75,24 @@ void setDisplayMenu(uint8_t menu)
   }
 }
 
-bool displayCalibrationActive() { return calibrationActive; }
+bool displayCalibrationActive() { return calibration.active(); }
 
 void updateDisp()
 {
+  if (calibration.active())
+  {
+    updateCalibration();
+    dispLastUsed = millis();
+    return;
+  }
   long unsigned int upPressLen = bup();
   if (upPressLen > 1000)
   {
     // enter calibration menu
-    calibrationActive = true;
-    CalibScreen();
-    calibrationActive = false;
+    calibration.begin();
+    updateCalibration();
     dispLastUsed = millis();
+    return;
   }
   else if (upPressLen)
   {
@@ -225,151 +233,57 @@ void PMScreen()
   display.clearDisplay();
 }
 
-void CalibScreen()
+void updateCalibration()
 {
-  int currentSelection = 0;
-  int itemCount = 2;
-  int textHeight = 8;
-
-  while (true)
+  const uint32_t now = millis();
+  const uint32_t up = bup(), center = bce(), down = bdw();
+  const auto action = calibration.step(now, up, center, down);
+  if (action == CalibrationFlow::Action::ToggleAutomatic)
   {
-    processBLECommands();
-    long unsigned int btnPressTime = bce();
-    if (btnPressTime > 3000)
-    {
-      break; // exit from the calibration
-    }
+    if (!scd30.selfCalibrationEnabled(!scd30.selfCalibrationEnabled()))
+      calibration.showMessage("Autocalib failed!", now);
+  }
+  else if (action == CalibrationFlow::Action::ApplyReference)
+    calibrationSucceeded = scd30.forceRecalibrationWithReference(calibration.reference);
 
-    display.setFont(); // reset to default font
-    display.setCursor(20, 0);
-    display.print("Calibration Screen");
-
-    display.setCursor(0, 8);
+  display.setFont();
+  display.clearDisplay();
+  display.setCursor(0, 0);
+  switch (calibration.phase)
+  {
+  case CalibrationFlow::Phase::Menu:
+    display.println("Calibration Screen");
     display.print("Autocalib:");
-    display.print(scd30.selfCalibrationEnabled() ? "enabled" : "disabled");
-    display.setCursor(0, 16);
-    display.print("Force calib wisard");
-    display.setCursor(0, 24);
-    display.print("Hold square to exit.");
-
+    display.println(scd30.selfCalibrationEnabled() ? "enabled" : "disabled");
+    display.println("Force calib wizard");
+    display.println("Hold center to exit");
     display.setCursor(0, 56);
     display.print("Last force ref:");
     display.print(scd30.getForcedCalibrationReference());
-
-    if (btnPressTime)
-    {
-      switch (currentSelection)
-      {
-      case 0:
-        scd30.selfCalibrationEnabled(!scd30.selfCalibrationEnabled());
-        break;
-      case 1:
-      {
-        int realPPM = 0;
-        int currentNum = 0;
-        int digitCounter = 0;
-        while (true)
-        {
-          processBLECommands();
-
-          long unsigned int bcet = bce();
-
-          display.setCursor(10, 0);
-          display.print("Input current PPM");
-
-          display.setCursor(0, 25);
-          display.print((realPPM*10)+currentNum);
-          display.fillRect((digitCounter) * 7, 25, 7, 10, SSD1306_INVERSE); // Highlight current digit
-          display.display();
-          display.clearDisplay();
-
-
-          auto bupt = bup();
-          auto bdwt = bdw();
-          if (max(bupt, bdwt) > 3000)
-          {
-            simpleTextDisp("Canceled!");
-            delay(1000);
-            break;
-          }
-
-          if (bupt)
-          {
-            currentNum = (currentNum + 1) % 10;
-          }
-          if (bdwt)
-          {
-            currentNum = (currentNum + 9) % 10;
-          }
-          if (bcet)
-          {
-            realPPM *= 10;
-            realPPM += currentNum;
-            if (realPPM > 2000 || realPPM < 0)
-            {
-              simpleTextDisp("Bad number for ref!");
-              delay(1000);
-              break;
-            }
-            digitCounter++;
-            currentNum = 0;
-          }
-          if (bcet > 3000)
-          {
-            simpleTextDisp("wait before calib:");
-
-            for (int i = 0; i <= 120; i++) // Loop for 120 seconds
-            {
-              processBLECommands();
-              display.clearDisplay();
-              display.setCursor(0, 0);
-              display.print("CALIBRATION WAIT");
-              display.setCursor(0, 16);
-              display.print("Progress: ");
-              display.print(i);
-              display.print(" / 120 sec");
-              display.display();
-              delay(1000); // Wait for 1 second
-            }
-            bool resp = scd30.forceRecalibrationWithReference(realPPM);
-            if (resp)
-            {
-              simpleTextDisp("Calibration successful!");
-            }
-            else
-            {
-              simpleTextDisp("Calibration failed!");
-            }
-            delay(1000);
-            while (!bce())
-            {
-              processBLECommands();
-              delay(1);
-            }
-            break; // exit from the calibration
-          }
-        }
-      }
-      break;
-      default:
-        break;
-      }
-    }
-
-    int yOffset = (currentSelection + 1) * textHeight;
-    display.fillRect(0, yOffset, display.width(), textHeight, SSD1306_INVERSE); // Use color invert
-
-    if (bup())
-    {
-      currentSelection = (currentSelection + itemCount - 1) % itemCount;
-    }
-    if (bdw())
-    {
-      currentSelection = (currentSelection + 1) % itemCount;
-    }
-
-    display.display();
-    display.clearDisplay();
+    display.fillRect(0, (calibration.selection + 1) * 8,
+                     display.width(), 8, SSD1306_INVERSE);
+    break;
+  case CalibrationFlow::Phase::Input:
+    display.println("Input current PPM");
+    display.println("Hold center: submit");
+    display.setCursor(0, 25);
+    display.print(calibration.prefix * 10 + calibration.digit);
+    display.fillRect(calibration.digits * 7, 25, 7, 10, SSD1306_INVERSE);
+    break;
+  case CalibrationFlow::Phase::Countdown:
+    display.println("CALIBRATION WAIT");
+    display.print((now - calibration.started) / 1000);
+    display.print(" / 120 sec");
+    break;
+  case CalibrationFlow::Phase::Result:
+    display.println(calibrationSucceeded ? "Calibration success!" : "Calibration failed!");
+    display.println("Center to continue");
+    break;
+  case CalibrationFlow::Phase::Message:
+    display.print(calibration.message);
+    break;
+  case CalibrationFlow::Phase::Inactive:
+    break;
   }
   display.display();
   display.clearDisplay();

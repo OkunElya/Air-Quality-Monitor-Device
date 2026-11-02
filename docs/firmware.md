@@ -37,7 +37,8 @@ the payload from the start of the packet and updates the salt characteristic.
 * Center: home screen; hold at least one second and release to toggle always-on display.
 * In calibration: Up/Down select an item, Center selects, and holding Center
   longer than three seconds exits. The force-calibration wizard retains its
-  existing digit entry and stabilization countdown.
+  digit entry and a 120-second stabilization countdown. It advances one step per
+  main-loop tick, so sensor polling and BLE updates continue in every phase.
 
 All three buttons wake the display. Without always-on mode, it turns off after
 15 seconds of inactivity. Display settings reset on reboot.

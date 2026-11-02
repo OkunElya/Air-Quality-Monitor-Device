@@ -29,6 +29,7 @@ def main():
         raise SystemExit("Set MBEDTLS_INCLUDE_DIR to your Mbed TLS 2.x headers, or install the ESP32 Arduino platform.")
 
     suites = [
+        ("calibration", [], []),
         ("control_protocol", [], []),
         ("buttons", [ROOT / "src/button.cpp"], []),
         ("hmac", [ROOT / "src/hmac.cpp"], [
