@@ -4,6 +4,7 @@
 #include "display_handling.hpp"
 #include "hmac.hpp"
 #include "control_protocol.h"
+#include "ble_encoding.h"
 
 #include <BLEDevice.h>
 #include <BLEServer.h>
@@ -233,11 +234,11 @@ void updateBLEValues()
     // scd
     int scdTempCelsBuf = scd30.temperature * 10;
     scdTemperatureCelsiusCharr.setValue(scdTempCelsBuf);
-    scdTempCelsBuf *= 10;
-    scdTemperatureCharr.setValue(scdTempCelsBuf);
+    auto temperature = encodeTemperature(scd30.temperature);
+    scdTemperatureCharr.setValue(temperature.data(), temperature.size());
 
-    int scdHumidityBuf = scd30.relative_humidity * 100;
-    scdHumidityCharr.setValue(scdHumidityBuf);
+    auto humidity = encodeHumidity(scd30.relative_humidity);
+    scdHumidityCharr.setValue(humidity.data(), humidity.size());
 
     uint16_t scdCo2ConcentrationBuf = scd30.CO2;
     scdCo2ConcentrationCharr.setValue(scdCo2ConcentrationBuf);

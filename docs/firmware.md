@@ -57,7 +57,10 @@ unsigned control writes.
 ## BLE protocol
 
 The existing environmental sensing service (`181A`) and sensor characteristic
-UUIDs and encodings are retained. Discover the separate control service after
+UUIDs are retained. Temperature (`2A6E`) and humidity (`2A6F`) use two-byte
+little-endian hundredths, signed for temperature and unsigned for humidity.
+Invalid readings use their standard unknown values (`0x8000` and `0xFFFF`).
+Discover the separate control service after
 connecting to **Air Quality Monitor**:
 
 | Item | UUID | Properties |
