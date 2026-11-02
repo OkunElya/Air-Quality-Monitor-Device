@@ -2,15 +2,70 @@
 #include "config.h"
 #include "sensors.h"
 #include "display_handling.hpp"
+#include "hmac.hpp"
+#include "control_protocol.h"
 
 #include <BLEDevice.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
+#include <BLE2902.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
 #include <atomic>
+#include <cstring>
 
 namespace {
 unsigned long lastBleUpdate = 0;
 std::atomic<bool> deviceConnected{false};
+HmacValidator validator;
+QueueHandle_t commandQueue = nullptr;
+BLECharacteristic saltChar(BLE_SALT_CHAR_UUID,
+  BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
+BLECharacteristic commandChar(BLE_COMMAND_CHAR_UUID,
+  BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE |
+  BLECharacteristic::PROPERTY_NOTIFY);
+
+void publishResult(uint8_t command, ControlResult result)
+{
+  uint8_t response[] = {command, static_cast<uint8_t>(result)};
+  commandChar.setValue(response, sizeof(response));
+  if (deviceConnected.load()) commandChar.notify();
+}
+
+class CommandCallbacks : public BLECharacteristicCallbacks
+{
+  void onWrite(BLECharacteristic *characteristic) override
+  {
+    // Copy before publishing any response to this same characteristic.
+    const std::string packet = characteristic->getValue();
+    const auto *bytes = reinterpret_cast<const uint8_t *>(packet.data());
+    const uint8_t opcode = packet.empty() ? 0 : bytes[0];
+    if (!validator.ready() || !commandQueue)
+    {
+      publishResult(opcode, ControlResult::Disabled);
+      return;
+    }
+    PendingCommand command;
+    if (packet.size() < HmacValidator::HashSize + 2 ||
+        packet.size() > HmacValidator::HashSize + 3 ||
+        !parseControlCommand(bytes, packet.size() - HmacValidator::HashSize, command))
+    {
+      publishResult(opcode, ControlResult::InvalidCommand);
+      return;
+    }
+    if (!validator.verifyCommand(bytes, packet.size()))
+    {
+      publishResult(opcode, ControlResult::AuthenticationFailed);
+      return;
+    }
+    // Only the BLE callback uses the reusable HMAC context and rotates salt.
+    saltChar.setValue(const_cast<uint8_t *>(validator.salt()), HmacValidator::HashSize);
+    saltChar.notify();
+    if (xQueueSend(commandQueue, &command, 0) != pdTRUE)
+      publishResult(opcode, ControlResult::Busy);
+  }
+};
+CommandCallbacks commandCallbacks;
 // BMP
 BLECharacteristic bmpTemperatureCelsiusCharr("2A1F", BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
 BLECharacteristic bmpTemperatureCharr("2A6E", BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
@@ -60,6 +115,11 @@ MyServerCallbacks bleCallbacks;
 void initBLE()
 {
   BLEDevice::init("Air Quality Monitor");
+  commandQueue = xQueueCreate(4, sizeof(PendingCommand));
+  const bool authenticatedControls = commandQueue &&
+    validator.begin(reinterpret_cast<const uint8_t *>(BLE_SECRET_KEY), strlen(BLE_SECRET_KEY));
+  if (!authenticatedControls)
+    Serial.println("BLE controls disabled: configure BLE_SECRET_KEY or check initialization");
   pServer = BLEDevice::createServer();
   pServer->setCallbacks(&bleCallbacks);
   // bmp
@@ -91,6 +151,19 @@ void initBLE()
 
   pService->start();
 
+  BLEService *controlService = pServer->createService(BLEUUID(BLE_CONTROL_SERVICE_UUID));
+  saltChar.addDescriptor(new BLE2902());
+  commandChar.addDescriptor(new BLE2902());
+  commandChar.setCallbacks(&commandCallbacks);
+  if (authenticatedControls)
+    saltChar.setValue(const_cast<uint8_t *>(validator.salt()), HmacValidator::HashSize);
+  uint8_t initialStatus[] = {0, static_cast<uint8_t>(authenticatedControls ?
+    ControlResult::Ok : ControlResult::Disabled)};
+  commandChar.setValue(initialStatus, sizeof(initialStatus));
+  controlService->addCharacteristic(&saltChar);
+  controlService->addCharacteristic(&commandChar);
+  controlService->start();
+
   pAdvertising = BLEDevice::getAdvertising();
   pAdvertising->addServiceUUID(SERVICE_UUID);
   pAdvertising->setAdvertisementType(ADV_TYPE_IND);
@@ -103,6 +176,43 @@ void initBLE()
 }
 
 bool bleDeviceConnected() { return deviceConnected.load(); }
+
+void processBLECommands()
+{
+  if (!commandQueue) return;
+  PendingCommand command;
+  // Bound each tick so incoming writes cannot starve sensors and the UI.
+  for (unsigned count = 0; count < 4 && xQueueReceive(commandQueue, &command, 0) == pdTRUE; ++count)
+  {
+    ControlResult result = ControlResult::Ok;
+    if (displayCalibrationActive())
+    {
+      publishResult(static_cast<uint8_t>(command.command), ControlResult::Busy);
+      continue;
+    }
+    switch (command.command)
+    {
+    case ControlCommand::DisplayAlwaysOn:
+      setDisplayAlwaysOn(command.value != 0);
+      break;
+    case ControlCommand::DisplayMenu:
+      setDisplayMenu(command.value);
+      break;
+    case ControlCommand::AutoCalibration:
+      if (!scd30.selfCalibrationEnabled(command.value != 0))
+        result = ControlResult::SensorError;
+      break;
+    case ControlCommand::ForceCalibration:
+      if (!scd30.forceRecalibrationWithReference(command.value))
+        result = ControlResult::SensorError;
+      break;
+    default:
+      result = ControlResult::InvalidCommand;
+      break;
+    }
+    publishResult(static_cast<uint8_t>(command.command), result);
+  }
+}
 
 void updateBLEValues()
 {

@@ -1,5 +1,13 @@
 #pragma once
 
+// Keep secrets out of version control. See secrets.example.h.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef BLE_SECRET_KEY
+#define BLE_SECRET_KEY ""
+#endif
+
 #define SERIAL_BAUD 115200
 #define PMS_BAUD 9600
 #define I2C_SDA 22
@@ -17,3 +25,6 @@
 #define SCD_MEASUREMENT_INTERVAL 15 // seconds
 
 #define SERVICE_UUID "181A"
+#define BLE_CONTROL_SERVICE_UUID "b0d539a0-d598-4b47-bf4b-1076940e6180"
+#define BLE_SALT_CHAR_UUID "8e87024a-52fd-4d54-9891-27b248a6a0d8"
+#define BLE_COMMAND_CHAR_UUID "b0d539a1-d598-4b47-bf4b-1076940e6180"

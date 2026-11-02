@@ -33,6 +33,7 @@ void setup()
 
 void loop()
 {
+  processBLECommands();
   updateSensors();
   updateBLEValues();
   updateDisp();

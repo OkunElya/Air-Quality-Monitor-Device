@@ -233,6 +233,7 @@ void CalibScreen()
 
   while (true)
   {
+    processBLECommands();
     long unsigned int btnPressTime = bce();
     if (btnPressTime > 3000)
     {
@@ -269,6 +270,7 @@ void CalibScreen()
         int digitCounter = 0;
         while (true)
         {
+          processBLECommands();
 
           long unsigned int bcet = bce();
 
@@ -318,6 +320,7 @@ void CalibScreen()
 
             for (int i = 0; i <= 120; i++) // Loop for 120 seconds
             {
+              processBLECommands();
               display.clearDisplay();
               display.setCursor(0, 0);
               display.print("CALIBRATION WAIT");
@@ -340,6 +343,7 @@ void CalibScreen()
             delay(1000);
             while (!bce())
             {
+              processBLECommands();
               delay(1);
             }
             break; // exit from the calibration
