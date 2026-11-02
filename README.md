@@ -1,9 +1,9 @@
 another one pet project.
 #### Features
 1. сollect info about Co2 ppm,PM1-PM10,temp,humidity,pressure
-2. display info on the screen 
+2. display info on the screen
 3. send out info with  BLE , possible future HomeAssistant support
-4. consume elictricity 
+4. consume elictricity
 ### How does it look?
 ![photo of the device](./photos/photo8.jpg)
 ![photo of the device](./photos/photo5.jpg)
@@ -24,6 +24,9 @@ another one pet project.
 5. brain?(goofy ahh 3 braincells airflow design (there was no airflow design))
 6. Vscode+Platformio
 #### How to build
+
+See [firmware modules and authenticated BLE controls](docs/firmware.md) for configuration, the command protocol, and tests.
+
 1. Download vscode
 2. Install platformio extension
 3. Clone this repo
