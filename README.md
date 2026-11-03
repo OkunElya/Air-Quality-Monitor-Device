@@ -27,6 +27,9 @@ another one pet project.
 
 See [firmware modules and authenticated BLE controls](docs/firmware.md) for configuration, the command protocol, and tests.
 
+For a reusable Home Assistant European AQI card and calculation package, see
+[AirMon AQI dashboard setup](home-assistant/README.md).
+
 1. Download vscode
 2. Install platformio extension
 3. Clone this repo

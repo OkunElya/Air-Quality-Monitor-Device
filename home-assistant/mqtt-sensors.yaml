@@ -1,0 +1,245 @@
+# Home Assistant package for AirMon / AQMon1.
+# Copy to <config>/packages/airmon.yaml and enable packages in configuration.yaml:
+# homeassistant:
+#   packages: !include_dir_named packages
+# Restart Home Assistant after adding the package.
+# MQTT configuration reference: https://www.home-assistant.io/integrations/sensor.mqtt/
+#
+# Matches the MQTT payload produced by this repository's proxy-conf.json.
+# SCD/BMP temperatures and humidity are already scaled by the proxy.
+# Pressure: firmware sends Pa * 10; divide MQTT Pressure by 1000 for hPa.
+# CO2 and particle counts are uint16 values decoded as signed by the current
+# proxy; modulo 65536 restores their unsigned values before conversion.
+# PMS counts are per 0.1 L = 100 cm3; divide by 100 for particles/cm3.
+# Particle thresholds are cumulative: N0_3 counts particles larger than 0.3 um.
+# Null/missing/unknown readings become unknown, never a fabricated zero.
+#
+# Link status gives immediate disconnection availability. Each data message also
+# marks the device online, so non-retained link status is not needed at startup.
+# expire_after detects a stopped proxy or a silent link after 60 seconds.
+# This is message freshness: the current proxy payload does not include sensor
+# health bits, so retained BMP temperature/PMS values cannot be marked stale here.
+# Do not retain data messages at the broker when using expire_after.
+mqtt:
+  sensor:
+    - name: "AirMon CO2"
+      unique_id: airmon_aqmon1_co2
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('Co2_PPM') %}
+        {% set n = (v | int) % 65536 if v is number else none %}
+        {{ n if n is not none and n != 65535 else none }}
+      unit_of_measurement: "ppm"
+      device_class: carbon_dioxide
+      state_class: measurement
+      suggested_display_precision: 0
+      expire_after: 60
+      availability: &airmon_availability
+        - topic: sensors/airQuality/status/AQMon1
+          value_template: >-
+            {% set connected = value_json.get('connected') %}
+            {{ 'online' if connected is sameas true else 'offline' if connected is sameas false else 'unknown' }}
+        - topic: sensors/airQuality/data
+          value_template: "{{ 'online' }}"
+      availability_mode: latest
+      device: &airmon_device
+        identifiers:
+          - airmon_fc_b4_67_4e_85_1e
+        name: AirMon AQMon1
+        model: ESP32 / SCD30 / BMP180 / PMSA003
+
+    - name: "AirMon SCD30 temperature"
+      unique_id: airmon_aqmon1_scd_temperature
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('SCD_Temp') %}
+        {{ v if v is number and -273.15 <= v <= 327.67 else none }}
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Humidity"
+      unique_id: airmon_aqmon1_humidity
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('Humidity') %}
+        {{ v if v is number and 0 <= v <= 100 else none }}
+      unit_of_measurement: "%"
+      device_class: humidity
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon BMP180 temperature"
+      unique_id: airmon_aqmon1_bmp_temperature
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('BMP_Temp') %}
+        {{ v if v is number and -273.15 <= v <= 327.67 else none }}
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      suggested_display_precision: 1
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Atmospheric pressure"
+      unique_id: airmon_aqmon1_pressure
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('Pressure') %}
+        {% set n = (v | int) % 4294967296 if v is number else none %}
+        {{ (n / 1000) | round(2) if n is not none and 0 < n < 4294967295 else none }}
+      unit_of_measurement: "hPa"
+      device_class: atmospheric_pressure
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon PM1.0"
+      unique_id: airmon_aqmon1_pm1
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('PM1_0') %}
+        {{ v if v is number and 0 <= v <= 65535 else none }}
+      unit_of_measurement: "µg/m³"
+      device_class: pm1
+      state_class: measurement
+      suggested_display_precision: 0
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon PM2.5"
+      unique_id: airmon_aqmon1_pm25
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('PM2_5') %}
+        {{ v if v is number and 0 <= v <= 65535 else none }}
+      unit_of_measurement: "µg/m³"
+      device_class: pm25
+      state_class: measurement
+      suggested_display_precision: 0
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon PM10"
+      unique_id: airmon_aqmon1_pm10
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('PM10_0') %}
+        {{ v if v is number and 0 <= v <= 65535 else none }}
+      unit_of_measurement: "µg/m³"
+      device_class: pm10
+      state_class: measurement
+      suggested_display_precision: 0
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Particles > 0.3 µm"
+      unique_id: airmon_aqmon1_n0_3
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('N0_3') %}
+        {{ (((v | int) % 65536) / 100) | round(2) if v is number else none }}
+      unit_of_measurement: "particles/cm³"
+      icon: mdi:counter
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Particles > 0.5 µm"
+      unique_id: airmon_aqmon1_n0_5
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('N0_5') %}
+        {{ (((v | int) % 65536) / 100) | round(2) if v is number else none }}
+      unit_of_measurement: "particles/cm³"
+      icon: mdi:counter
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Particles > 1.0 µm"
+      unique_id: airmon_aqmon1_n1_0
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('N1_0') %}
+        {{ (((v | int) % 65536) / 100) | round(2) if v is number else none }}
+      unit_of_measurement: "particles/cm³"
+      icon: mdi:counter
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Particles > 2.5 µm"
+      unique_id: airmon_aqmon1_n2_5
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('N2_5') %}
+        {{ (((v | int) % 65536) / 100) | round(2) if v is number else none }}
+      unit_of_measurement: "particles/cm³"
+      icon: mdi:counter
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Particles > 5.0 µm"
+      unique_id: airmon_aqmon1_n5_0
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('N5_0') %}
+        {{ (((v | int) % 65536) / 100) | round(2) if v is number else none }}
+      unit_of_measurement: "particles/cm³"
+      icon: mdi:counter
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device
+
+    - name: "AirMon Particles > 10.0 µm"
+      unique_id: airmon_aqmon1_n10_0
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set v = value_json.get('N10_0') %}
+        {{ (((v | int) % 65536) / 100) | round(2) if v is number else none }}
+      unit_of_measurement: "particles/cm³"
+      icon: mdi:counter
+      state_class: measurement
+      suggested_display_precision: 2
+      expire_after: 60
+      availability: *airmon_availability
+      availability_mode: latest
+      device: *airmon_device

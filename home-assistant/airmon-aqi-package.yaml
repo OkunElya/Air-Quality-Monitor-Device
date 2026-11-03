@@ -1,0 +1,244 @@
+# Include as a Home Assistant package; see README.md in this directory.
+# EEA 2025 hourly PM bands: https://airindex.eea.europa.eu/AQI/
+# Requires SensorStatus in the MQTT payload (BLE-MQTT-proxy-conf.json).
+# Keep the accumulator entity ID unchanged; it holds its own restored state.
+recorder:
+  exclude:
+    entities:
+      - sensor.airmon_aqi_accumulator
+
+mqtt:
+  sensor:
+    - name: AirMon AQI live PM2.5
+      default_entity_id: sensor.airmon_aqi_live_pm25
+      unique_id: airmon_aqi_live_pm25
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set s = value_json.get('SensorStatus') %}
+        {% set v = value_json.get('PM2_5') %}
+        {{ v if s is number and ((s | int) // 4) % 2 == 1
+           and v is number and 0 <= v <= 65535 else none }}
+      device_class: pm25
+      unit_of_measurement: "µg/m³"
+      state_class: measurement
+      suggested_display_precision: 0
+      expire_after: 30
+      availability: &aqi_availability
+        - topic: sensors/airQuality/status/AQMon1
+          value_template: >-
+            {{ 'online' if value_json.get('connected') is sameas true else 'offline' }}
+        - topic: sensors/airQuality/data
+          value_template: "{{ 'online' }}"
+      availability_mode: latest
+      device: &aqi_device
+        identifiers: [airmon_fc_b4_67_4e_85_1e]
+        name: AirMon AQMon1
+        model: ESP32 / SCD30 / BMP180 / PMSA003
+
+    - name: AirMon AQI live PM10
+      default_entity_id: sensor.airmon_aqi_live_pm10
+      unique_id: airmon_aqi_live_pm10
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set s = value_json.get('SensorStatus') %}
+        {% set v = value_json.get('PM10_0') %}
+        {{ v if s is number and ((s | int) // 4) % 2 == 1
+           and v is number and 0 <= v <= 65535 else none }}
+      device_class: pm10
+      unit_of_measurement: "µg/m³"
+      state_class: measurement
+      suggested_display_precision: 0
+      expire_after: 30
+      availability: *aqi_availability
+      availability_mode: latest
+      device: *aqi_device
+
+  binary_sensor:
+    - name: AirMon AQI PMS valid
+      default_entity_id: binary_sensor.airmon_aqi_pms_valid
+      unique_id: airmon_aqi_pms_valid
+      state_topic: sensors/airQuality/data
+      value_template: >-
+        {% set s = value_json.get('SensorStatus') %}
+        {{ 'ON' if s is number and ((s | int) // 4) % 2 == 1 else 'OFF' }}
+      device_class: connectivity
+      entity_category: diagnostic
+      expire_after: 30
+      availability: *aqi_availability
+      availability_mode: latest
+      device: *aqi_device
+
+template:
+  - triggers:
+      - trigger: mqtt
+        topic: sensors/airQuality/data
+        id: data
+      - trigger: mqtt
+        topic: sensors/airQuality/status/AQMon1
+        id: link
+      - trigger: time_pattern
+        seconds: "/10"
+        id: tick
+      - trigger: homeassistant
+        event: start
+        id: boot
+    sensor:
+      - name: AirMon AQI accumulator
+        default_entity_id: sensor.airmon_aqi_accumulator
+        unique_id: airmon_aqi_accumulator
+        icon: mdi:calculator
+        variables:
+          result: >-
+            {# All arithmetic uses seconds since epoch and UTC clock-hour bins. #}
+            {% set t = as_timestamp(now()) %}
+            {% set hour = (t // 3600) * 3600 %}
+            {% set old = state_attr('sensor.airmon_aqi_accumulator', 'window') or {} %}
+            {% if old is not mapping or old.get('version') != 1
+                  or old.get('at', t) > t %}
+              {% set old = {} %}
+            {% endif %}
+            {% set old_hour = old.get('hour', hour) %}
+            {% set at = old.get('at', t) %}
+            {% set until = old.get('until', 0) %}
+            {% set previous25 = old.get('pm25') %}
+            {% set previous10 = old.get('pm10') %}
+            {% set p = namespace(sum25=old.get('sum25', 0),
+                                 sum10=old.get('sum10', 0),
+                                 seconds25=old.get('seconds25', 0),
+                                 seconds10=old.get('seconds10', 0),
+                                 completed=old.get('completed')) %}
+            {# No integration over a restart or a delayed tick (>30 s).
+               A new MQTT message after silence may account for at most the
+               old reading's original 30 s lifetime, never the whole gap. #}
+            {% set resume = trigger.id == 'boot'
+                 or (trigger.id == 'tick' and t - at > 30) %}
+            {% set end = at if resume else [t, until] | min %}
+            {% set duration = [0, [end, old_hour + 3600] | min - at] | max %}
+            {% if previous25 is number %}
+              {% set p.sum25 = p.sum25 + previous25 * duration %}
+              {% set p.seconds25 = p.seconds25 + duration %}
+            {% endif %}
+            {% if previous10 is number %}
+              {% set p.sum10 = p.sum10 + previous10 * duration %}
+              {% set p.seconds10 = p.seconds10 + duration %}
+            {% endif %}
+            {% if old_hour < hour %}
+              {# Finalize only the immediately preceding hour. A multi-hour
+                 outage produces an empty latest hour, not an old good score. #}
+              {% if old_hour != hour - 3600 %}
+                {% set p.sum25 = 0 %}{% set p.sum10 = 0 %}
+                {% set p.seconds25 = 0 %}{% set p.seconds10 = 0 %}
+              {% endif %}
+              {% set mean25 = p.sum25 / p.seconds25 if p.seconds25 else none %}
+              {% set mean10 = p.sum10 / p.seconds10 if p.seconds10 else none %}
+              {% set band = namespace(pm25=none, pm10=none) %}
+              {# 2700 valid seconds (75%) is our local coverage policy. #}
+              {% if p.seconds25 >= 2700 %}
+                {% set band.pm25 = 1 + (mean25 > 5) + (mean25 > 15)
+                     + (mean25 > 50) + (mean25 > 90) + (mean25 > 140) %}
+              {% endif %}
+              {% if p.seconds10 >= 2700 %}
+                {% set band.pm10 = 1 + (mean10 > 15) + (mean10 > 45)
+                     + (mean10 > 120) + (mean10 > 195) + (mean10 > 270) %}
+              {% endif %}
+              {% set rank = [band.pm25, band.pm10] | max
+                   if band.pm25 is not none and band.pm10 is not none else none %}
+              {% set labels = ['Good', 'Fair', 'Moderate', 'Poor',
+                                'Very poor', 'Extremely poor'] %}
+              {% set dominant = 'Both' if rank is not none and band.pm25 == band.pm10
+                   else 'PM2.5' if rank is not none and band.pm25 > band.pm10
+                   else 'PM10' if rank is not none else none %}
+              {% set p.completed = dict(start=hour - 3600, end=hour,
+                   pm25=mean25, pm10=mean10, seconds25=p.seconds25,
+                   seconds10=p.seconds10, rank25=band.pm25, rank10=band.pm10,
+                   rank=rank, category=labels[rank - 1] if rank else 'Insufficient data',
+                   dominant=dominant) %}
+              {% set carry = [0, end - [at, hour] | max] | max %}
+              {% set p.sum25 = previous25 * carry if previous25 is number else 0 %}
+              {% set p.sum10 = previous10 * carry if previous10 is number else 0 %}
+              {% set p.seconds25 = carry if previous25 is number else 0 %}
+              {% set p.seconds10 = carry if previous10 is number else 0 %}
+            {% endif %}
+            {% set sample = namespace(pm25=previous25, pm10=previous10, until=until) %}
+            {% if resume %}
+              {% set sample.pm25 = none %}{% set sample.pm10 = none %}
+              {% set sample.until = 0 %}
+            {% endif %}
+            {% if trigger.id in ['data', 'link'] %}
+              {% set payload = trigger.payload_json | default({}) %}
+              {% if payload is not mapping %}{% set payload = {} %}{% endif %}
+              {% if trigger.id == 'data' %}
+                {% set status = payload.get('SensorStatus') %}
+                {% set valid = status is number and 0 <= status <= 7
+                     and ((status | int) // 4) % 2 == 1 %}
+                {% set v25 = payload.get('PM2_5') %}
+                {% set v10 = payload.get('PM10_0') %}
+                {% set sample.pm25 = v25 if valid and v25 is number
+                     and 0 <= v25 <= 65535 else none %}
+                {% set sample.pm10 = v10 if valid and v10 is number
+                     and 0 <= v10 <= 65535 else none %}
+                {% set sample.until = t + 30 %}
+              {% elif payload.get('connected') is sameas false %}
+                {% set sample.pm25 = none %}{% set sample.pm10 = none %}
+                {% set sample.until = 0 %}
+              {% endif %}
+            {% endif %}
+            {{ dict(version=1, hour=hour, at=t, until=sample.until,
+                 pm25=sample.pm25, pm10=sample.pm10,
+                 sum25=p.sum25, sum10=p.sum10, seconds25=p.seconds25,
+                 seconds10=p.seconds10, completed=p.completed) }}
+        state: "{{ result.hour | int }}"
+        attributes:
+          window: "{{ result }}"
+          completed: "{{ result.completed }}"
+
+  - sensor:
+      - name: AirMon European AQI
+        default_entity_id: sensor.airmon_european_aqi
+        unique_id: airmon_european_aqi
+        icon: mdi:air-filter
+        state: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c.category if c is mapping else 'Waiting for first hour' }}
+        attributes:
+          method: EEA 2025 hourly bands / PM-based estimate
+          missing_pollutants: "{{ ['NO2', 'O3', 'SO2'] }}"
+          coverage_policy: At least 2700 valid seconds per pollutant per hour
+          completed: "{{ state_attr('sensor.airmon_aqi_accumulator', 'completed') }}"
+
+      - name: AirMon European AQI level
+        default_entity_id: sensor.airmon_european_aqi_level
+        unique_id: airmon_european_aqi_level
+        icon: mdi:air-filter
+        availability: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c is mapping and c.rank is not none }}
+        state: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c.rank if c is mapping else none }}
+
+      - name: AirMon AQI hourly PM2.5
+        default_entity_id: sensor.airmon_aqi_hourly_pm25
+        unique_id: airmon_aqi_hourly_pm25
+        device_class: pm25
+        unit_of_measurement: "µg/m³"
+        state_class: measurement
+        availability: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c is mapping and c.rank25 is not none }}
+        state: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c.pm25 if c is mapping else none }}
+
+      - name: AirMon AQI hourly PM10
+        default_entity_id: sensor.airmon_aqi_hourly_pm10
+        unique_id: airmon_aqi_hourly_pm10
+        device_class: pm10
+        unit_of_measurement: "µg/m³"
+        state_class: measurement
+        availability: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c is mapping and c.rank10 is not none }}
+        state: >-
+          {% set c = state_attr('sensor.airmon_aqi_accumulator', 'completed') %}
+          {{ c.pm10 if c is mapping else none }}

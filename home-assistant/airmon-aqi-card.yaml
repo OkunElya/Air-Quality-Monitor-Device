@@ -1,0 +1,91 @@
+# One reusable card: paste into a Manual card in any existing dashboard section,
+# or use - !include airquality/airmon-aqi-card.yaml in a YAML dashboard cards list.
+type: vertical-stack
+cards:
+  - type: markdown
+    title: AirMon · European AQI
+    entity_id:
+      - sensor.airmon_european_aqi
+      - binary_sensor.airmon_aqi_pms_valid
+    content: |-
+      {% set c = state_attr('sensor.airmon_european_aqi', 'completed') %}
+      ## {{ states('sensor.airmon_european_aqi') }}
+
+      **PM-based estimate · last completed hour**
+
+      {% if c is mapping %}
+      {{ c.start | timestamp_custom('%d %b %H:%M', true) }}–{{ c.end | timestamp_custom('%H:%M %Z', true) }}
+
+      {% if c.rank is not none %}
+      Determining pollutant: **{{ c.dominant }}**
+      {% endif %}
+
+      | Hourly measurement | Mean, µg/m³ | Coverage |
+      |:--|--:|--:|
+      | PM2.5 | {{ (c.pm25 | round(2)) if c.pm25 is not none else '—' }} | {{ (c.seconds25 / 36) | round(1) }}% |
+      | PM10 | {{ (c.pm10 | round(2)) if c.pm10 is not none else '—' }} | {{ (c.seconds10 / 36) | round(1) }}% |
+      {% else %}
+      Collecting the first clock hour. At least 45 valid minutes are required.
+      {% endif %}
+
+      {% if not is_state('binary_sensor.airmon_aqi_pms_valid', 'on') %}
+      **Current particle sensor data is unavailable or invalid.**
+      {% endif %}
+
+      NO₂, O₃ and SO₂ are unmeasured. CO₂ is separate from this index.
+      [EEA methodology](https://airindex.eea.europa.eu/AQI/)
+
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: sensor.airmon_european_aqi_level
+        state_not: unavailable
+      - condition: state
+        entity: sensor.airmon_european_aqi_level
+        state_not: unknown
+    card:
+      type: gauge
+      entity: sensor.airmon_european_aqi_level
+      name: Hourly category · 1 good → 6 extremely poor
+      min: 0.5
+      max: 6.5
+      needle: true
+      segments:
+        - from: 0.5
+          color: "#50f0e6"
+          label: Good
+        - from: 1.5
+          color: "#50ccaa"
+          label: Fair
+        - from: 2.5
+          color: "#f0e641"
+          label: Moderate
+        - from: 3.5
+          color: "#ff5050"
+          label: Poor
+        - from: 4.5
+          color: "#960032"
+          label: Very poor
+        - from: 5.5
+          color: "#7d2181"
+          label: Extremely poor
+
+  - type: entities
+    title: Live particles
+    show_header_toggle: false
+    entities:
+      - entity: sensor.airmon_aqi_live_pm25
+        name: PM2.5 now
+      - entity: sensor.airmon_aqi_live_pm10
+        name: PM10 now
+      - entity: binary_sensor.airmon_aqi_pms_valid
+        name: Particle sensor healthy
+
+  - type: history-graph
+    title: Particles · last 24 hours
+    hours_to_show: 24
+    entities:
+      - entity: sensor.airmon_aqi_live_pm25
+        name: PM2.5
+      - entity: sensor.airmon_aqi_live_pm10
+        name: PM10

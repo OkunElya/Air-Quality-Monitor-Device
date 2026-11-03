@@ -1,0 +1,125 @@
+{
+    "devices": {
+        "AQMon1": {
+            "address": "FC:B4:67:4E:85:1E",
+            "notifyOnLinkStateChange": {
+                "notifyOnFirstConnect": true,
+                "connectMsg": {
+                    "sensors/airQuality/status/AQMon1": {
+                        "connected": true
+                    }
+                },
+                "disconnectMsg": {
+                    "sensors/airQuality/status/AQMon1": {
+                        "connected": false
+                    }
+                }
+            },
+            "updateInterval": 5,
+            "reconnectInterval": 10,
+            "services": {
+                "EnviromentalSensing": {
+                    "uuid": "0000181a-0000-1000-8000-00805f9b34fb",
+                    "characteristics": {
+                        "sensorStatus": {
+                            "uuid": "b0d539a2-d598-4b47-bf4b-1076940e6180",
+                            "readAs": "x : fmt.unpack.byte(x) if len(x) == 1 else None",
+                            "subscribe": true
+                        },
+                        "temperatueSCD": {
+                            "uuid": "00002a6e-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : float(fmt.unpack.int16l(x))/100 if len(x) == 2 and fmt.unpack.int16l(x) != -32768 else None",
+                            "subscribe": true
+                        },
+                        "humidity": {
+                            "uuid": "00002a6f-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : float(int.from_bytes(x, 'little'))/100 if len(x) == 2 and int.from_bytes(x, 'little') != 65535 else None"
+                        },
+                        "Co2": {
+                            "uuid": "00002b8c-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : int(fmt.unpack.int16l(x))"
+                        },
+                        "temperatueBMP": {
+                            "uuid": "00002a1f-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : float(fmt.unpack.int32l(x))/10",
+                            "subscribe": true
+                        },
+                        "pressure": {
+                            "uuid": "00002a6d-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : int(fmt.unpack.int32l(x))"
+                        },
+                        "PM1_0": {
+                            "uuid": "00002bd5-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : float(fmt.unpack.float32l(x))",
+                            "subscribe": true
+                        },
+                        "PM2_5": {
+                            "uuid": "00002bd6-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : float(fmt.unpack.float32l(x))"
+                        },
+                        "PM10_0": {
+                            "uuid": "00002bd7-0000-1000-8000-00805f9b34fb",
+                            "readAs": "x : float(fmt.unpack.float32l(x))"
+                        },
+                        "N10_0": {
+                            "uuid": "058d6250-21a7-469d-ab7f-f3fe260388a2",
+                            "readAs": "x : int(fmt.unpack.int16l(x))",
+                            "subscribe": true
+                        },
+                        "N5_0": {
+                            "uuid": "bc97c96c-072f-4b09-aa01-0deae4eb9a26",
+                            "readAs": "x : int(fmt.unpack.int16l(x))"
+                        },
+                        "N2_5": {
+                            "uuid": "553ff836-97d2-4b6c-93ff-4abf7b00112f",
+                            "readAs": "x : int(fmt.unpack.int16l(x))"
+                        },
+                        "N1_0": {
+                            "uuid": "3402d95f-317c-4915-9efd-f73d13ef9b2c",
+                            "readAs": "x : int(fmt.unpack.int16l(x))"
+                        },
+                        "N0_5": {
+                            "uuid": "517b441e-2d87-41cb-ae81-625ef34c2e49",
+                            "readAs": "x : int(fmt.unpack.int16l(x))"
+                        },
+                        "N0_3": {
+                            "uuid": "b884812d-094f-4c0d-8ff0-f530f5ed7208",
+                            "readAs": "x : int(fmt.unpack.int16l(x))"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "mqtt": {
+        "topics": {
+            "toSendTo": {
+                "sensors/airQuality/data": {
+                    "payload": {
+                        "'SensorStatus'": "Devices.AQMon1.EnviromentalSensing.sensorStatus.getValue()",
+                        "'Co2_PPM'": "Devices.AQMon1.EnviromentalSensing.Co2.getValue()",
+                        "'SCD_Temp'": "Devices.AQMon1.EnviromentalSensing.temperatueSCD.getValue()",
+                        "'Humidity'": "Devices.AQMon1.EnviromentalSensing.humidity.getValue()",
+                        "'BMP_Temp'": "Devices.AQMon1.EnviromentalSensing.temperatueBMP.getValue()",
+                        "'Pressure'": "Devices.AQMon1.EnviromentalSensing.pressure.getValue()",
+                        "'PM1_0'": "Devices.AQMon1.EnviromentalSensing.PM1_0.getValue()",
+                        "'PM2_5'": "Devices.AQMon1.EnviromentalSensing.PM2_5.getValue()",
+                        "'PM10_0'": "Devices.AQMon1.EnviromentalSensing.PM10_0.getValue()",
+                        "'N10_0'": "Devices.AQMon1.EnviromentalSensing.N10_0.getValue()",
+                        "'N5_0'": "Devices.AQMon1.EnviromentalSensing.N5_0.getValue()",
+                        "'N2_5'": "Devices.AQMon1.EnviromentalSensing.N2_5.getValue()",
+                        "'N1_0'": "Devices.AQMon1.EnviromentalSensing.N1_0.getValue()",
+                        "'N0_5'": "Devices.AQMon1.EnviromentalSensing.N0_5.getValue()",
+                        "'N0_3'": "Devices.AQMon1.EnviromentalSensing.N0_3.getValue()"
+                    },
+                    "sendOn": [
+                        {
+                            "interval": 5,
+                            "equation": "Devices.AQMon1.is_connected and Devices.AQMon1.EnviromentalSensing.sensorStatus.value is not None"
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}
